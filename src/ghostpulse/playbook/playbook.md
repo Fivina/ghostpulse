@@ -162,10 +162,18 @@ processes. Offsets that also appear in an allowed process are generic, not a fin
 at a steady interval, failed attempts while offline ("No network route", "Network is down"), sandbox violations by system processes, and
 deleted crash-report folders.
 
+**Match the thread.** A log line names the process and thread, for example `SpringBoard[34:1a2b]` for thread `0x1a2b`. Compare it with the thread that
+runs JavaScript in section C or in the tool's start-time table. The same thread in the same boot session ties the connections to the injected code.
+
+iOS replaces server names with placeholders such as `Hostname#xxxxxxxx`. Only a packet capture gives the real name.
+
 ### G. Crash reports and captures
 
 - `crashes_and_spins/`: the oldest report, gaps, browser-engine crashes, and Jetsam memory of key processes.
 - Captures: per process the destinations, TLS server name, every address in the DNS replies, and timing.
+- Record the TLS version and, where it is visible (TLS 1.2 and older), the certificate. Neither is suspicious on its own.
+- Compare a capture taken during the activity with one taken after the restart. The second shows only that nothing was sent in those minutes.
+- The tool does not read encrypted DNS or QUIC. A missing server name is a gap, not a clean result.
 
 ### H. Compare snapshots
 

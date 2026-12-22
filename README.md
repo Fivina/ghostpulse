@@ -1,44 +1,105 @@
 # GhostPulse: iPhone spyware detection from a sysdiagnose
 
-**Finds in-memory implants in iPhone sysdiagnoses.** Malware can hide its files and delete its crash reports, but its code still has to run. iOS
-records what runs, and GhostPulse reads those records: no jailbreak, no app on the phone, no network, no packages.
+GhostPulse examines iPhone and iPad sysdiagnoses for script-based in-memory implants, such as DarkSword-type spyware. It combines two independent lines of
+evidence: **what the processor executed** and **what the device sent over the network**. Each finding in the report cites its source.
 
-It was built after a real DarkSword-type infection in which unknown apps, the shutdown log and 6,548 known spyware domains all came back with nothing.
-The CPU samples showed JavaScript running inside the iPhone's home screen and keychain service: 0 of 418 samples before the attack, 98 of 727 after.
-**[Read the anonymised story](https://github.com/Fivina/ghostpulse-skill#the-story-every-standard-check-found-nothing)**.
+- **Offline:** no network connections and no third-party packages
+- **Non-invasive:** no jailbreak and no software on the device
+- **Traceable:** findings cite the source file and line or record
+- **Explicit about gaps:** checks that could not run are reported, never treated as passed
 
-> Early version, built from one infected iPhone. The false-alarm rate is unknown. "None found" never means "clean".
+> **Status: early release (0.1.0).** Developed from a single confirmed case. The false-positive rate has not been measured. Results require human review.
 
-One repo holds the **playbook** (how to investigate), the **pipeline** (a Python library and command that runs every method and writes a cited
-report) and the **instructions for AI agents** to use both. Want only the agent skill? See
-**[ghostpulse-skill](https://github.com/Fivina/ghostpulse-skill)**.
+## Background
 
-## What makes it different
+GhostPulse was developed during the investigation of a compromised iPhone on which established checks, including 6,548 published spyware domains, produced no
+match. CPU samples showed JavaScript executing in the home screen, media and keychain services: 0 of 418 samples before the compromise and 98 of 727 after.
+Network records showed the home screen process contacting one server every 60 seconds, from the same thread that executed the JavaScript.
+See the [anonymised case study](https://github.com/Fivina/ghostpulse-skill/blob/main/skills/ghostpulse/references/case.md).
 
-| | Looks for | Finds an unknown script implant inside an Apple process? |
+## Capabilities
+
+Every entry describes implemented behaviour or a documented playbook procedure. *Sysdiagnose* means that no further input is required.
+
+### Execution evidence
+
+| Capability | Mode | Input |
 |---|---|---|
-| Indicator lists, such as [MVT](https://github.com/mvt-project/mvt) | Known domains, process names, files | Only once its indicators are published |
-| Shutdown log, such as [iShutdown](https://github.com/KasperskyLab/iShutdown) | Suspicious programs at restart | Not when the program itself is genuine |
-| Parsers, such as the [EU framework](https://github.com/EC-DIGIT-CSIRC/sysdiagnose) | Structured data plus rules | No parser for the CPU samples (22 December 2026) |
-| **GhostPulse** | JavaScript running where it does not belong | Yes, if it ran while iOS was sampling |
+| Detect JavaScript in system processes at the time of capture | Automatic | Sysdiagnose |
+| Detect it in CPU and disk-write samples from the preceding days | Automatic | Sysdiagnose |
+| Report the first and last affected sample per process, to the millisecond | Automatic | Sysdiagnose |
+| Distinguish activity before and after the last restart, and across iOS updates | Automatic | Sysdiagnose |
+| Verify the method against browser processes as a control | Automatic | Sysdiagnose |
+| Identify the libraries called by the injected code | Manual, playbook | Sysdiagnose |
 
-They complement each other. GhostPulse does not check indicator lists, so run MVT as well.
-[Why this method worked, and its blind spots](https://github.com/Fivina/ghostpulse-skill#why-this-method-worked).
+### Network evidence
 
-## Use
+| Capability | Mode | Input |
+|---|---|---|
+| Detect sudden uploads by system processes, with byte counts | Automatic | Sysdiagnose |
+| Detect connections at fixed intervals (beaconing) per process | Automatic | Unified log export (macOS) |
+| Detect connection attempts that continue while the device is offline | Automatic | Unified log export (macOS) |
+| Identify the contacted server by process, from the TLS server name (SNI) | Automatic | Packet capture with process names |
+| List every address returned by DNS for a server contacted at fixed intervals | Automatic | Packet capture with process names |
+| Match the connecting thread to the thread executing JavaScript | Manual, playbook | Unified log export (macOS) |
+| Examine the TLS version and server certificate | Manual, playbook | Packet capture |
 
-Python 3.12 or newer. No packages, no network, nothing to install:
+iOS redacts server names in the unified log. A sysdiagnose alone can therefore show *that* a process contacts a server regularly, but not *which* server.
+Identifying it requires a packet capture taken while the implant is active.
+
+### Supporting evidence
+
+| Capability | Mode | Input |
+|---|---|---|
+| Browser-engine crashes, and crashes without a matching report | Automatic | Sysdiagnose |
+| Disk activity bursts of affected processes | Automatic | Sysdiagnose |
+| Applications on screen around the first affected sample | Automatic | Sysdiagnose |
+| Restarts without an orderly shutdown; programs outside system locations | Automatic | Sysdiagnose |
+| Correction of the PowerLog clock before events are correlated | Automatic | Sysdiagnose |
+| Side-by-side comparison of several sysdiagnoses | Automatic | Two or more sysdiagnoses |
+
+### Out of scope
+
+GhostPulse does not remove spyware, monitor a device in real time, decrypt traffic, recover stolen data, attribute an attack or certify a device as clean.
+
+## Components
+
+| Component | Purpose |
+|---|---|
+| Playbook | Investigation procedure, from evidence preservation to reporting |
+| Python library and command | Runs all methods and generates the report |
+| Agent instructions | Allow an AI agent to apply the playbook and the tool |
+
+A standalone agent skill is available at **[ghostpulse-skill](https://github.com/Fivina/ghostpulse-skill)**.
+
+## Quick start
+
+Requires Python 3.12 or newer. No installation is necessary:
 
 ```
+git clone https://github.com/Fivina/ghostpulse
+cd ghostpulse
 python3 -I check.py check <sysdiagnose folder or .tar.gz> [more ...] --out <report folder>
-python3 -I check.py playbook
-python3 -I check.py methods
 ```
 
-On Windows use `py -3` instead of `python3`. Several snapshots appear as columns. `--pcap` adds live captures. `--decoded` adds the
-connection check, from an export made on a Mac with `tools/decode_mac.sh`; the CPU-sample check needs no Mac.
+On Windows, use `py -3` instead of `python3`.
 
-As a library, after `pip install .`:
+| Command | Function |
+|---|---|
+| `check` | Runs all methods and writes `report.md` and `results.json` |
+| `playbook` | Prints the investigation procedure |
+| `methods` | Prints the scope and known weaknesses of each method |
+
+| Option for `check` | Function |
+|---|---|
+| `--pcap <file>` | Includes packet captures that contain process names |
+| `--decoded <folder>` | Includes a unified log export created on a Mac with `tools/decode_mac.sh`, which enables the fixed-interval connection check |
+
+Multiple sysdiagnoses are compared side by side. The CPU sample analysis does not require a Mac.
+
+### Python library
+
+After `pip install .`:
 
 ```python
 from ghostpulse import run, guide
@@ -50,42 +111,67 @@ for s in found["snapshots"]:
 print(guide("playbook"))
 ```
 
-**With an agent:** open the repo in Claude Code or another agent and ask it to check a sysdiagnose. It reads `AGENTS.md`, then the playbook.
+### AI agents
 
-## What is inside
-
-| Path | What it is |
-|---|---|
-| `src/ghostpulse/` | The library: `detector.py` has all methods and the verdict, `cli.py` the commands |
-| `src/ghostpulse/playbook/` | `playbook.md`, the procedure, and `methods.md`, what each method sees and what fools it |
-| `check.py` | Runs the tool from a clone |
-| `AGENTS.md`, `CLAUDE.md`, `skills/` | Entry points for agents. They point to the playbook |
-| `tools/decode_mac.sh` | Optional export of the unified log, Mac only |
-| `tests/` | Tests on invented data, and `validate_case.py` to compare a run with an answer key kept outside this repo |
+Open the repository in Claude Code or another agent and request the analysis of a sysdiagnose. Instructions are provided in `AGENTS.md`.
 
 ## Results
 
-`ACTIVE`, `HISTORICAL`, `HISTORICAL?` (timing unsettled), `REVIEW`, `INCOMPLETE`, `NONE FOUND`. Only JavaScript inside a system
-process counts as a finding. A check that could not run is shown as a gap, never as clean. For automation, read
-`snapshots[].verdict` in `results.json`; the exit code says only whether the program ran.
+| Result | Meaning |
+|---|---|
+| `ACTIVE` | Injected code at the time of capture or since the last restart |
+| `HISTORICAL` | Injected code before the last restart only |
+| `HISTORICAL?` | Injected code in the recorded history; timing relative to the last restart unresolved |
+| `REVIEW` | No injected code, but supporting signals require an explanation |
+| `INCOMPLETE` | Essential checks could not be performed |
+| `NONE FOUND` | No indicators within the period covered |
 
-## Status and limits
+Only JavaScript execution inside a system process constitutes a finding. All other signals are supporting evidence. For automation, read
+`snapshots[].verdict` in `results.json`; the exit code indicates only whether the program completed.
 
-Early version, built from one infected iPhone (iOS 18.4 beta) and the same phone after its update (iOS 27.3).
+## Comparison with existing tools
 
-- The false-alarm rate is unknown until it has run on clean iPhones.
-- `tools/decode_mac.sh` is written from commands that worked by hand, but the script itself has not been run yet.
-- Some manual steps are not automated; `methods.md` lists them.
-- It finds script-based implants, not native-code ones.
-- The samples reach back only a few days, and code that ran briefly can fall between them.
-- "None found" is not proof of a clean phone.
+| Approach | Detection basis | Detects an unpublished script implant in a genuine Apple process |
+|---|---|---|
+| Indicator matching, e.g. [MVT](https://github.com/mvt-project/mvt) | Known domains, process names and files | Only after relevant indicators are published |
+| Shutdown log analysis, e.g. [iShutdown](https://github.com/KasperskyLab/iShutdown) | Anomalous entries at restart | Not expected, because the process itself is genuine |
+| Structured parsing, e.g. [EU Sysdiagnose Analysis Framework](https://github.com/EC-DIGIT-CSIRC/sysdiagnose) | Parsed data and detection rules | Not from CPU samples, for which no parser exists |
+| **GhostPulse** | JavaScript execution in system processes | Yes, provided the code was running when iOS took a sample |
 
-A sysdiagnose is full of personal data. `.gitignore` blocks the usual file types, but check before every commit.
+Assessment date: 22 December 2026. GhostPulse does not check published indicators and should be used alongside MVT. A detailed comparison is available in the
+[skill repository](https://github.com/Fivina/ghostpulse-skill#comparison-with-existing-tools).
 
-## Tests
+## Limitations
 
-`python3 -m unittest discover tests`
+- The false-positive rate has not been measured. Evaluation on uncompromised devices is outstanding.
+- Validation is limited to one device, on iOS 18.4 beta and, after its update, iOS 27.3.
+- The primary rule covers script-based implants only, not native-code spyware.
+- Network evidence has gaps: packet analysis reads unencrypted DNS and TLS over TCP. It does not read encrypted DNS or QUIC, and TLS servers that hide
+  their name (ECH) are not identified. A capture shows only the minutes it ran.
+- CPU samples cover only a few days, and briefly executed code may not be recorded.
+- `tools/decode_mac.sh` is based on commands that were verified manually; the script itself has not yet been run.
+- Some procedures remain manual and are listed in `methods.md`.
+
+A result of `NONE FOUND` does not establish that a device is free of compromise.
+
+## Repository structure
+
+| Path | Content |
+|---|---|
+| `src/ghostpulse/` | Library: `detector.py` (methods and verdict), `cli.py` (commands) |
+| `src/ghostpulse/playbook/` | `playbook.md` (procedure), `methods.md` (scope and weaknesses of each method) |
+| `check.py` | Entry point for use without installation |
+| `AGENTS.md`, `CLAUDE.md`, `skills/` | Agent instructions |
+| `tools/decode_mac.sh` | Optional unified log export (macOS) |
+| `tests/` | Unit tests on synthetic data; `validate_case.py` compares results with an external answer key |
+
+Run the tests with `python3 -m unittest discover tests`.
+
+## Privacy and contributions
+
+A sysdiagnose contains extensive personal data. **Do not attach a sysdiagnose, report or log excerpt to an issue.** `.gitignore` excludes common evidence
+formats, but review every commit. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report false positives safely.
 
 ## Licence
 
-Apache-2.0, see `LICENSE`.
+Apache-2.0. See [LICENSE](LICENSE). This project is not affiliated with Apple or the organisations named above.
