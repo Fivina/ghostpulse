@@ -142,6 +142,7 @@ class Case(unittest.TestCase):
     def test_mac_in_another_time_zone(self):
         # Ends one hour before the boot in real time, but a +0300 Mac prints a clock time after it.
         text = (section("SpringBoard", 50, True, BOOT - dt.timedelta(hours=5), BOOT + dt.timedelta(hours=1)).replace("+0100", "+0300")
+                + section("SpringBoard", 9, False, BOOT + dt.timedelta(hours=2), CAPTURE, uuid="BBBB")
                 + section("com.apple.WebKit.WebContent", 20, True, BOOT, CAPTURE))
         for n in ("cpu_all.txt", "io_all.txt"):
             (self.dec / n).write_text(text)
@@ -313,6 +314,87 @@ class Case(unittest.TestCase):
         f.write_bytes(data)
         r = ic.check_pcap(f, lambda n: "system", CAPTURE.tzinfo)
         self.assertEqual(r["data"]["hits"], [{"process": "SpringBoard", "server": "beacon.example", "count": 5, "every_s": 60, "dns": []}])
+        # Stopped in the last packet: still valid. Damaged in the middle: a gap, even if nothing was found.
+        app = lambda n: "app"
+        f.write_bytes(data[:-5])
+        self.assertEqual(ic.check_pcap(f, lambda n: "system", CAPTURE.tzinfo)["data"]["hits"][0]["count"], 4)
+        self.assertEqual(ic.check_pcap(f, app, CAPTURE.tzinfo)["status"], "CLEAR")
+        one = (len(data) - 20) // 5
+        for size in (b"\x03\0\0\0", b"\xff\xff\xff\x7f"):
+            f.write_bytes(data[:20 + 3 * one + 4] + size + data[20 + 3 * one + 8:])
+            r = ic.check_pcap(f, app, CAPTURE.tzinfo)
+            self.assertEqual(r["status"], "NOT COVERED")
+            self.assertIn("damaged at byte", r["summary"])
+
+    # --- gaps and hostile or damaged input
+    def test_no_samples_since_boot_is_a_gap(self):
+        d = dt.timedelta(hours=1)
+        old = [(BOOT - 2 * d, "SpringBoard", "js", False), (BOOT - 2 * d, "SpringBoard", "js", True), (BOOT - d, "com.apple.WebKit", "js", False)]
+        self.raw(old)
+        r = self.run_it()
+        self.assertEqual(r["verdict"], "HISTORICAL?")
+        self.assertIn("not covered", r["verdict_text"])
+        self.assertNotIn("none since", r["verdict_text"])
+        self.raw(old + [(BOOT + d, "SpringBoard", "", False)])
+        r = self.run_it()
+        self.assertEqual(r["verdict"], "HISTORICAL")
+        self.assertIn("SpringBoard 1", r["verdict_text"])
+        self.raw(old + [(BOOT - d, "securityd", "js", False), (BOOT + d, "SpringBoard", "", False)])
+        r = self.run_it()
+        self.assertEqual(r["verdict"], "HISTORICAL")
+        self.assertIn("Not covered since then: securityd", r["verdict_text"])
+
+    def fake(self, name, path):
+        self.spindump()
+        with open(self.snap / "spindump-nosymbols.txt", "a") as f:
+            f.write(f"Process:          {name} [77]\nPath:             {path}\n\n  Thread 0x7    8 samples\n  8  ??? (JavaScriptCore + 1) [0x1]\n")
+        return self.run_it()
+
+    def test_excused_names_need_a_trusted_path(self):
+        for name in ("maild", "amsengagementd", "com.apple.WebKit.GPU", "MobileSafari"):
+            with self.subTest(name=name):
+                r = self.fake(name, f"/private/var/tmp/{name}")
+                self.assertEqual((r["verdict"], r["checks"]["live_js"]["status"]), ("REVIEW", "SUPPORTING"))
+                self.assertIn("/private/var/tmp/", json.dumps(r["checks"]["live_js"]))
+        self.assertEqual(self.fake("maild", "/System/Library/x/maild")["verdict"], "NONE FOUND")
+        self.assertEqual(self.fake("helper", "/private/var/tmp/WebKit/helper")["verdict"], "REVIEW")
+        self.assertEqual(self.fake("SpringBoard", "/private/var/tmp/SpringBoard")["verdict"], "ACTIVE")
+
+    def test_damaged_captures_do_not_crash(self):
+        block = lambda kind, b: struct.pack("<II", kind, len(b) + 12) + b + struct.pack("<I", len(b) + 12)
+        packet = block(6, struct.pack("<IIIII", 0, 0, 0, 0, 0) + struct.pack("<HH", 1, 24) + b"PID: 1, ProcName: abcd, " + bytes(4))
+        good = block(1, struct.pack("<HHI", 101, 0, 0)) + packet * 2
+        f = self.root / "c.pcapng"
+        for cut in range(len(good)):
+            f.write_bytes(good[:cut])
+            self.assertEqual(ic.check_pcap(f, lambda n: "system", CAPTURE.tzinfo)["status"], "NOT COVERED", cut)
+        f.write_bytes(good[:-5])
+        self.assertIn("middle of a packet", ic.check_pcap(f, lambda n: "system", CAPTURE.tzinfo)["summary"])
+
+    def test_empty_powerlog_values_do_not_crash(self):
+        self.samples(sb_js=True)
+        self.powerlog(upload=5_000_000, crash=True)
+        f = self.snap / "logs" / "powerlogs" / "p.PLSQL"
+        for table in (ic.PowerLog.NET, ic.PowerLog.DISK, ic.PowerLog.EXIT):
+            db = sqlite3.connect(f)
+            cols = [c[1] for c in db.execute(f"pragma table_info({table})")]
+            db.close()
+            for col in cols[1:]:
+                with self.subTest(table=table, column=col):
+                    self.powerlog(upload=5_000_000, crash=True)
+                    db = sqlite3.connect(f)
+                    db.execute(f"update {table} set {col}=null")
+                    db.commit()
+                    db.close()
+                    self.run_it()
+        self.powerlog(upload=5_000_000)
+        db = sqlite3.connect(f)
+        db.execute(f"update {ic.PowerLog.NET} set CellOut=null, WifiIn=null, CellIn=null")
+        db.commit()
+        db.close()
+        r = self.run_it()["checks"]["net_upload"]
+        self.assertEqual(r["status"], "SUPPORTING")
+        self.assertIn("5,000,000 B", json.dumps(r))
 
     # --- library and command
     def test_library_call_returns_what_it_writes(self):

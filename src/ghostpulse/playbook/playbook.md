@@ -49,8 +49,8 @@ Both write `report.md` and `results.json`. The result per snapshot is in `snapsh
 | Result | Meaning | What to tell the owner |
 |---|---|---|
 | ACTIVE | JavaScript inside a system process at capture time or since the last boot | Treat as compromised. Disconnect, keep the sysdiagnose, restart, update iOS, then change logins **and end sessions** from a clean device |
-| HISTORICAL | Only before the last boot | It was very likely compromised, and nothing was seen after the last boot. Say that, not "it is clean". Stolen logins and sessions may still be in use |
-| HISTORICAL? | In the history, not live, timing unsettled | Settle the time since the last boot before saying "gone" |
+| HISTORICAL | Before the last boot, none in the samples since | It was very likely compromised, and nothing was seen after the last boot. Give the number of samples and name every process without any. Say that, not "it is clean". Stolen logins and sessions may still be in use |
+| HISTORICAL? | In the history, not live. The time since the last boot is not covered or not settled | Do not say "gone". A sysdiagnose taken some hours later usually covers it |
 | REVIEW | No injected code, but something unusual | Explain each signal; usually harmless |
 | INCOMPLETE | Key checks could not run | Do not say "clean". Say which checks are missing |
 | NONE FOUND | Nothing in the covered window | Say exactly that, with the window and the limits |

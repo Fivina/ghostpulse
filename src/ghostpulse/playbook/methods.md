@@ -42,6 +42,12 @@ as SUPPORTING, not as a FINDING, so read those names.
 (`ALLOW_JS`: amsengagementd, HeuristicInterpreter, reversetemplated, maild). It comes from **one** device. A new name on
 another iPhone may be normal; compare with a known clean phone on the same iOS version before calling it an implant.
 
+Names are only trusted together with a path. A program outside the system and app folders is never excused as a browser or as a known JavaScript user, whatever it is
+called. The samples hold names but no paths, so this relies on the paths in `spindump-nosymbols.txt` and the shutdown log. A program that imitated an excused name and
+was closed at capture time could still be missed in the history.
+
+**After a restart** there may be only a few samples, or none for a process. The report gives the number per process. Few samples are weak evidence that code is gone.
+
 ## Methods that support
 
 **Fixed-interval connections.** Flags a system process that contacts the same host at a steady interval for at least ten
@@ -72,7 +78,7 @@ little about them.
 **Screen activity.** The report lists the apps on screen around the first JavaScript samples. It helps to tell the page that was open
 from an app that merely came up at the same moment. Being on screen is not proof of being the cause.
 
-**Packet capture.** The only method that names the server. The DNS replies list all its addresses, which matters for blocking and reporting. It shows only the minutes it ran.
+**Packet capture.** The only method that names the server. The DNS replies list all its addresses, which matters for blocking and reporting. It shows only the minutes it ran. A file that ends in the middle of a packet is normal when a capture is stopped; damage inside the file is reported as a gap.
 
 **Disk bursts.** Only looked at for flagged processes, and only next to a browser crash, a sudden upload or the first JavaScript sample. Every busy process
 has a largest interval, so size alone means nothing.

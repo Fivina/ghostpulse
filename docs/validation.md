@@ -10,7 +10,7 @@ This document describes how GhostPulse has been tested and what the results do a
 | Comparison with an answer key | Six sysdiagnoses and two packet captures analysed; results compared with a key created from an earlier investigation of the same case (`tests/validate_case.py`) | 56 of 56 checks match |
 | Comparison with Apple's decoder | JavaScript counts per minute and process, over 30 minutes, compared with `spindump` on macOS | 40 of 40 pairs equal |
 | Archive and folder input | The same sysdiagnose analysed as `.tar.gz` and as an unpacked folder | Identical results |
-| Evidence after the restart and update | Three sysdiagnoses taken after the restart | No JavaScript in the affected processes since the last restart |
+| Evidence after the restart and update | Three sysdiagnoses taken after the restart | No JavaScript in 866 samples of the affected processes |
 
 ## 2. Sealed investigations
 
@@ -26,7 +26,7 @@ Run 1 missed the volume written by the keychain service, the second server addre
 
 ## 3. Synthetic tests
 
-`tests/test_implant_check.py` contains 32 tests on invented data. They cover each result, damaged input, clock correction, archive handling, DNS and TLS parsing, and
+`tests/test_implant_check.py` contains 36 tests on invented data. They cover each result, damaged and incomplete input, imitated process names, clock correction, archive handling, DNS and TLS parsing, and
 the rule that evidence is never modified. Run them with `python3 -m unittest discover tests`.
 
 ## 4. Limits of this validation
@@ -37,10 +37,16 @@ the rule that evidence is never modified. Run them with `python3 -m unittest dis
 - **No control group.** No uncompromised device has been tested, so the false-positive rate is unknown.
 - **Not yet executed:** `tools/decode_mac.sh`, and the tool itself on macOS.
 
-## 5. Correction
+## 5. Changes in version 0.1.1
 
-An earlier version of the case study reported JavaScript in 98 of 727 samples after the compromise. The correct number is 169. The first manual count was too low; the
-count of 727 samples, and 0 of 418 before the compromise, are unchanged.
+Version 0.1.1 corrects four defects that were found with invented data:
+
+- With no samples since the last restart, the result still stated that no indicators had been seen since then. The period is now reported as not covered.
+- A program that imitated a permitted name, such as `maild`, was excused even outside the system folders. The same applied to browser names.
+- A cut-off or damaged packet capture stopped the program.
+- Empty values in PowerLog stopped the program.
+
+The results for the case above did not change. The descriptions now state how many samples cover the time since the restart.
 
 ## 6. Next step
 

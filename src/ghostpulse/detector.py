@@ -167,7 +167,9 @@ class Snapshot:
                     cur["js"].append({"thread_line": thread[0], "thread": thread[1], "line": n, "text": line.strip()})
                     thread = None  # one hit per thread is enough
         for p in self.procs:
-            self.kinds[p["name"]] = classify(p["name"], p["path"])
+            p["kind"] = classify(p["name"], p["path"])
+            if self.kinds.get(p["name"]) != "foreign":  # one foreign copy is enough to distrust the name in the samples
+                self.kinds[p["name"]] = p["kind"]
 
     def _paths_from_shutdown_log(self):
         """The shutdown log names programs with full paths, which identifies some that were closed at capture."""
@@ -175,11 +177,13 @@ class Snapshot:
             for path in set(re.findall(r"remaining client pid: \d+ \((/.*)\)", f.read_text(encoding="utf-8", errors="replace"))):
                 path = re.sub(r"/[0-9A-F-]{36}$", "", path)
                 name = path.rsplit("/", 1)[-1]
-                if self.kinds.get(name, "unknown") == "unknown":
+                if self.kinds.get(name, "unknown") == "unknown" or classify(name, path) == "foreign":
                     self.kinds[name] = classify(name, path)
 
     def kind(self, name):
         """browser / app / allowed / system / unknown, using the path this snapshot recorded."""
+        if self.kinds.get(name) == "foreign":
+            return "system" if name in CORE else "unknown"
         if BROWSER.search(name):
             return "browser"
         if name in ALLOW_JS:
@@ -190,7 +194,7 @@ class Snapshot:
             return self.kinds[name]
         low = name.lower().removeprefix("com.apple.")
         for known, k in self.kinds.items():
-            if k != "unknown" and known.lower().removeprefix("com.apple.") == low:
+            if k not in ("unknown", "foreign") and known.lower().removeprefix("com.apple.") == low:
                 return k
         if name in self.app_names:
             return "app"
@@ -198,6 +202,9 @@ class Snapshot:
 
 
 def classify(name, path):
+    """A path outside the system and app folders is "foreign" whatever the name says: anyone can call a program maild."""
+    if path.startswith("/") and not path.startswith(SYSTEM_ROOTS + APP_ROOTS):
+        return "foreign"
     if BROWSER.search(name) or BROWSER.search(path):
         return "browser"
     if name in ALLOW_JS:
@@ -268,20 +275,23 @@ def check_live_js(s):
     for p in s.procs:
         if not p["js"]:
             continue
-        k = s.kind(p["name"])
+        k = p["kind"] if p["kind"] in ("browser", "allowed", "app") and p["name"] not in CORE else s.kind(p["name"])
+        if p["kind"] == "foreign":
+            k = "system" if p["name"] in CORE else "unknown"
         if k == "browser":
             control += 1
         elif k == "allowed":
             allowed.add(p["name"])
         elif k != "app":
             (bad if k == "system" else odd).append(p)
-    ev = [cite("spindump-nosymbols.txt", j["thread_line"], f"{p['name']} [{p['pid']}] {j['thread']}  ->  {j['text']}")
+    where = lambda p: f" from {p['path']}" if p["kind"] == "foreign" else ""
+    ev = [cite("spindump-nosymbols.txt", j["thread_line"], f"{p['name']} [{p['pid']}]{where(p)} {j['thread']}  ->  {j['text']}")
           for p in bad + odd for j in p["js"]]
     data = {"processes": sorted({p["name"] for p in bad}), "browser_controls": control, "allowed": sorted(allowed)}
     if bad:
         return result(FINDING, "running at capture time in " + ", ".join(data["processes"]), ev, **data)
     if odd:
-        return result(SUPPORT, "in processes this tool cannot classify: " + ", ".join(sorted({p["name"] for p in odd})), ev, **data)
+        return result(SUPPORT, "in processes this tool cannot classify: " + ", ".join(sorted({p["name"] + where(p) for p in odd})), ev, **data)
     seen = f"control: {control} browser process(es) with JavaScript" if control else "no browser process was running as a control"
     return result(CLEAR, f"none in {len(s.procs)} processes ({seen})", **data)
 
@@ -394,6 +404,7 @@ def read_raw(path):
 def load_raw(s, maps):
     """Raw samples as the same kind of sections parse_samples gives, plus the exact JavaScript times per process."""
     s.raw, s.js_times, s.unmapped = {}, {}, 0
+    s.since_boot = None  # readable samples per process since the last boot
     f = s.path / "microstackshots"
     if not f.is_file():
         return
@@ -402,6 +413,7 @@ def load_raw(s, maps):
     except (OSError, EOFError, struct.error, ValueError):
         return
     secs = {False: {}, True: {}}
+    s.since_boot = collections.Counter()
     for off, t, io, pid, name, thread, cache, base, frames in samples:
         name = s.full_name(name)
         when = s.local(t)
@@ -412,6 +424,8 @@ def load_raw(s, maps):
                                                 "js_line": None, "js_text": "", "start": when, "end": when})
         x["samples"] += 1
         x["end"] = when
+        if s.boot and when >= s.boot and libs and "JavaScriptCore" in libs:
+            s.since_boot[name] += 1
         inside = lambda lib: [i for i, a in enumerate(frames) if libs and lib in libs and libs[lib][0] <= a - base <= libs[lib][1]]
         js = inside("JavaScriptCore")
         times = s.js_times.setdefault(name, {"before": 0, "last_without": None, "first": None, "last": None})
@@ -495,7 +509,14 @@ def check_samples(s, filename, what):
 
 # ---------------------------------------------------------------- PowerLog
 
+def amount(n):
+    return "unknown" if n is None else f"{n:,}"
+
+
 class PowerLog:
+    # An empty value makes a sum empty in SQL, so use whichever half is there. Rows without a time cannot be placed.
+    OUT, IN = (f"coalesce(Wifi{x}+Cell{x}, Wifi{x}, Cell{x})" for x in ("Out", "In"))
+    END = "coalesce(timestampEnd, timestamp)"
     NET = "PLProcessNetworkAgent_EventInterval_UsageDiff"
     DISK = "PLCoalitionAgent_EventInterval_CoalitionInterval"
     EXIT = "PLProcessMonitorAgent_EventPoint_ProcessExit"
@@ -521,7 +542,7 @@ class PowerLog:
 
     def _calibrate(self):
         """PowerLog's clock can run minutes away from real time; the size differs per device and over time."""
-        event = self.rows("select timestamp from ConfigMetrics_SysdiagnoseEvent_1_2 where Start=1 order by timestamp desc limit 1")
+        event = self.rows("select timestamp from ConfigMetrics_SysdiagnoseEvent_1_2 where Start=1 and timestamp is not null order by timestamp desc limit 1")
         m = re.search(r"(\d{4})\.(\d\d)\.(\d\d)_(\d\d)-(\d\d)-(\d\d)([+-]\d{4})", self.s.name)
         by_event = None
         if event and m:
@@ -554,7 +575,7 @@ def check_upload(s, pl):
     cov = pl.db and pl.coverage(pl.NET)
     if not cov:
         return result(NOCOV, "no PowerLog network table")
-    rows = pl.rows(f"select ID, timestamp, timestampEnd, ProcessName, WifiOut+CellOut, WifiIn+CellIn from {pl.NET} order by timestamp")
+    rows = pl.rows(f"select ID, timestamp, {pl.END}, ProcessName, {pl.OUT}, {pl.IN} from {pl.NET} where timestamp is not null order by timestamp")
     if rows is None:
         return result(NOCOV, "PowerLog network table has an unknown layout")
     by = collections.defaultdict(list)
@@ -574,7 +595,7 @@ def check_upload(s, pl):
             med = statistics.median(r[4] or 0 for r in rs)
             if (big[4] or 0) >= 2 * MB and big[4] > 4 * (big[5] or 0) and big[4] > 50 * max(med, 1):
                 burst.append((name, big))
-    line = lambda r: cite(f"{pl.file} {pl.NET} ID", r[0], f"{r[3]} {fmt(pl.t(r[1]))} to {fmt(pl.t(r[2]))}: out {r[4]:,} B, in {r[5]:,} B")
+    line = lambda r: cite(f"{pl.file} {pl.NET} ID", r[0], f"{r[3]} {fmt(pl.t(r[1]))} to {fmt(pl.t(r[2]))}: out {amount(r[4])} B, in {amount(r[5])} B")
     ev = [line(r) for x in sudden for r in sorted(x[3], key=lambda r: -(r[4] or 0))[:4]] + [line(b[1]) for b in burst]
     parts = [f"{n} was silent for {(f - cov[0]) / 3600:.0f} h, then uploaded {u:,} B within an hour (from {fmt(pl.t(f))})" for n, u, _, _, f in sudden]
     parts += [f"{n} one-off upload of {b[4]:,} B at {fmt(pl.t(b[1]))}" for n, b in burst]
@@ -590,7 +611,7 @@ def network_of(s, pl, flagged):
     norm = lambda n: (n or "").lower().removeprefix("com.apple.")
     out = []
     for name in sorted({norm(f) for f in flagged}):
-        rows = [r for r in (pl.rows(f"select timestamp, timestampEnd, ProcessName, WifiOut+CellOut, WifiIn+CellIn from {pl.NET}") or []) if norm(r[2]) == name]
+        rows = [r for r in (pl.rows(f"select timestamp, {pl.END}, ProcessName, {pl.OUT}, {pl.IN} from {pl.NET} where timestamp is not null") or []) if norm(r[2]) == name]
         if rows:
             out.append(f"{rows[0][2]}: {len(rows)} rows, out {sum(r[3] or 0 for r in rows):,} B, in {sum(r[4] or 0 for r in rows):,} B, "
                        f"{fmt(pl.t(min(r[0] for r in rows)))} to {fmt(pl.t(max(r[1] for r in rows)))}")
@@ -615,7 +636,7 @@ def history(s, pl):
     """iOS builds and restarts inside the data. An update or restart is where 'before' and 'after' really divide."""
     builds, boots = [], set()
     for build, a, b in (pl.rows("select Build, min(timestamp), max(timestamp) from ConfigMetrics_DeviceConfig_14_2 "
-                                "where Build is not null group by Build order by 2") or []) if pl.db else []:
+                                "where Build is not null and timestamp is not null group by Build order by 2") or []) if pl.db else []:
         builds.append({"build": build, "first_seen": fmt(pl.t(a)), "last_seen": fmt(pl.t(b))})
     for f in (s.path / "system_logs.logarchive" / "Extra").glob("shutdown*.log"):
         boots |= {s.local(int(t)) for t in re.findall(r"SIGTERM: \[(\d+)\]", f.read_text(encoding="utf-8", errors="replace"))}
@@ -636,7 +657,7 @@ def check_disk(s, pl, flagged, anchors):
     anchors = [a for a in anchors if cov[0] <= a <= cov[1]]
     if not anchors:
         return result(NOCOV, "this PowerLog window holds no browser crash, sudden upload or first JavaScript sample to compare disk activity with")
-    rows = pl.rows(f"select ID, timestamp, timestampEnd, LaunchdName, byteswritten, bytesread from {pl.DISK}")
+    rows = pl.rows(f"select ID, timestamp, {pl.END}, LaunchdName, byteswritten, bytesread from {pl.DISK} where timestamp is not null")
     if rows is None:
         return result(NOCOV, "PowerLog disk table has an unknown layout")
     norm = lambda n: (n or "").lower().removeprefix("com.apple.")
@@ -653,7 +674,7 @@ def check_disk(s, pl, flagged, anchors):
             med = statistics.median(x[col] or 0 for x in rs)
             if (r[col] or 0) >= 10 * MB and r[col] > 10 * max(med, 1):
                 parts.append(f"{r[3]} {word} {r[col] / MB:.1f} MB at {fmt(pl.t(r[1]))}")
-                ev.append(cite(f"{pl.file} {pl.DISK} ID", r[0], f"{r[3]} {fmt(pl.t(r[1]))} to {fmt(pl.t(r[2]))}: wrote {r[4]:,} B, read {r[5]:,} B"))
+                ev.append(cite(f"{pl.file} {pl.DISK} ID", r[0], f"{r[3]} {fmt(pl.t(r[1]))} to {fmt(pl.t(r[2]))}: wrote {amount(r[4])} B, read {amount(r[5])} B"))
     if parts:
         return result(SUPPORT, "next to the start, crash or upload: " + "; ".join(parts), ev)
     return result(CLEAR, "no burst next to the crash or upload")
@@ -662,7 +683,7 @@ def check_disk(s, pl, flagged, anchors):
 def crash_exits(pl):
     """Signal exits other than SIGKILL (9) and SIGTERM (15), which are normal ways to stop a process."""
     return pl.rows(f"select ID, timestamp, ProcessName, PID, ReasonCode from {pl.EXIT} "
-                   "where ReasonNamespace=2 and ReasonCode not in (9,15) order by timestamp") if pl.db else None
+                   "where timestamp is not null and ReasonNamespace=2 and ReasonCode not in (9,15) order by timestamp") if pl.db else None
 
 
 def check_webkit(s, pl):
@@ -773,14 +794,21 @@ def check_beacon(s):
     return result(CLEAR, f"none, {window}", **data)
 
 
-def pcap_packets(path):
+def pcap_packets(path, damage=None):
+    """Packets of a .pcapng file. Stops at the first block that is not whole and adds (is a gap, note) to the list `damage`.
+    Stopping a capture usually cuts its last packet, which loses nothing before it. Anything else is damage: a gap."""
     data = Path(path).read_bytes()
     off, links = 0, []
-    while off + 12 <= len(data):
-        kind, size = struct.unpack_from("<II", data, off)
-        if size < 12:
-            break
+    while off < len(data):
+        kind, size = struct.unpack_from("<II", data, off) if off + 12 <= len(data) else (0, 0)
         body = data[off + 8:off + size - 4]
+        short = {1: 2, 6: 20}.get(kind, 0)
+        if size < 12 or off + size > len(data) or len(body) < short:
+            cut = len(data) - off < 12 or 12 <= size <= 300_000 and off + size > len(data)
+            if damage is not None:
+                damage.append((not cut, "The file ends in the middle of a packet, as when a capture is stopped" if cut else
+                               f"The file is damaged at byte {off:,} of {len(data):,}, later packets were not read"))
+            break
         if kind == 1:
             links.append(struct.unpack_from("<H", body)[0])
         elif kind == 6:
@@ -875,8 +903,11 @@ def server_name(p):
 
 def check_pcap(path, kind_of, tz):
     owner, hello, count, first, last = {}, [], 0, None, None
-    dns = collections.defaultdict(set)
-    for ts, link, raw, comment in pcap_packets(path):
+    dns, damage = collections.defaultdict(set), []
+    for ts, link, raw, comment in pcap_packets(path, damage):
+        if ts > 4e9:  # after the year 2096: not a real time
+            damage.append((True, "The file is damaged: impossible packet time, later packets were not read"))
+            break
         count += 1
         first, last = first or ts, ts
         reply = dns_answers(link, raw)
@@ -893,12 +924,13 @@ def check_pcap(path, kind_of, tz):
         name = server_name(payload) if payload else None
         if name:
             hello.append((ts, flow, name, f"{dst[0]}:{dst[1]}"))
+    broken = f". {damage[0][1]}" if damage else ""
     if not count:
-        return result(NOCOV, "no packets could be read")
+        return result(NOCOV, "no packets could be read" + broken)
     loc = lambda t: dt.datetime.fromtimestamp(t, tz).replace(tzinfo=None)
     window = f"{fmt(loc(first))} to {fmt(loc(last))}"
     if not owner:
-        return result(NOCOV, f"{count} packets without process names, cannot tell who sent them")
+        return result(NOCOV, f"{count} packets without process names, cannot tell who sent them{broken}")
     by = collections.defaultdict(list)
     for ts, flow, name, ip in hello:
         by[(owner.get(flow, "?"), name)].append((ts, ip))
@@ -914,13 +946,27 @@ def check_pcap(path, kind_of, tz):
             ev.append({"where": Path(path).name, "text": f"{proc} -> {name} ({', '.join(sorted({i for _, i in xs}))}) at " + ", ".join(str(loc(t).time())[:12] for t, _ in xs[:6])})
     data = {"hits": hits, "servers": sorted({f"{p}: {n}" for p, n in by})}
     if hits:
-        return result(SUPPORT, "; ".join(f"{h['process']} to {h['server']} every {h['every_s']} s, {h['count']} times" for h in hits) + f". Window {window}", ev, **data)
-    return result(CLEAR, f"no fixed-interval TLS connections by system processes, {window}, {count} packets", **data)
+        return result(SUPPORT, "; ".join(f"{h['process']} to {h['server']} every {h['every_s']} s, {h['count']} times" for h in hits) + f". Window {window}{broken}", ev, **data)
+    return result(NOCOV if damage and damage[0][0] else CLEAR, f"no fixed-interval TLS connections by system processes, {window}, {count} packets{broken}", **data)
 
 
 # ---------------------------------------------------------------- detector: combine the methods
 
-def verdict(checks):
+def coverage_since_boot(s, names):
+    """Samples of each process since the last boot. Without any, "none since the last boot" would be a guess."""
+    if s.since_boot is not None:
+        return {n: s.since_boot[n] for n in names}
+    seen = collections.Counter()
+    for which in ("cpu", "io"):
+        recent = s.decoded_file(f"{which}_since_boot.txt")
+        whole = s.decoded_file(f"{which}_all.txt")
+        rows = parse_samples(recent, s.tz) if recent else [x for x in (parse_samples(whole, s.tz) if whole else []) if x["start"] and s.boot and x["start"] >= s.boot]
+        for x in rows:
+            seen[x["name"]] += x["samples"]
+    return {n: seen[n] for n in names}
+
+
+def verdict(checks, since_boot):
     """Only injected-code evidence (JavaScript inside a system process) decides. Everything else has innocent
     explanations and can only support or raise a question."""
     st = {k: v["status"] for k, v in checks.items()}
@@ -931,7 +977,12 @@ def verdict(checks):
     if FINDING in (st["cpu_js"], st["write_js"]):
         timing = set(checks["cpu_js"]["data"].get("timing", [])) | set(checks["write_js"]["data"].get("timing", []))
         if timing == {"before the last boot"}:
-            return "HISTORICAL", "Implant indicators in the past only, none since the last boot. This does not show which restart or update ended it", support
+            seen = [f"{n} {c}" for n, c in sorted(since_boot.items()) if c]
+            gaps = ", ".join(n for n, c in sorted(since_boot.items()) if not c)
+            if not seen:
+                return "HISTORICAL?", f"Implant indicators before the last boot. The time since then is not covered: no samples of {gaps}, so this does not show that the code is gone", support
+            return "HISTORICAL", ("Implant indicators before the last boot, none in the samples since then (" + ", ".join(seen) + ")."
+                                  + (f" Not covered since then: {gaps}." if gaps else "") + " This does not show which restart or update ended it"), support
         if "since the last boot" in timing:
             return "ACTIVE", "Implant indicators since the last boot", support
         return "HISTORICAL?", "Implant indicators in the sample history, none live at capture. The section spans the last boot, so supply the microstackshots file or the since-boot decodes to settle it", support
@@ -954,7 +1005,8 @@ def analyse(s, maps):
     flagged = {p for k in ("live_js", "cpu_js", "write_js", "net_upload", "beacon") for p in c[k]["data"].get("processes", [])}
     c["disk_burst"] = check_disk(s, pl, flagged, [a for k in ("net_upload", "webkit_crash") for a in c[k]["data"].get("anchors", [])]
                                  + [o["first"]["unix"] - pl.offset for n, o in s.js_times.items() if o["first"] and n in flagged])
-    code, text, support = verdict(c)
+    after = coverage_since_boot(s, {p for k in ("cpu_js", "write_js") for p in c[k]["data"].get("processes", [])})
+    code, text, support = verdict(c, after)
     onset = [dict(process=n, thread=o["first"]["thread"], pid=o["first"]["pid"], kind=o["first"]["kind"], offset=o["first"]["offset"],
                   first=f"{o['first']['time']:%Y-%m-%d %H:%M:%S.%f}"[:-3], last=f"{o['last']['time']:%Y-%m-%d %H:%M:%S.%f}"[:-3],
                   clean_before=o["before"], last_without=fmt(o["last_without"]))
@@ -973,7 +1025,7 @@ def analyse(s, maps):
     return {"snapshot": s.name, "label": s.label, "os": s.os, "capture": fmt(s.capture), "boot": fmt(s.boot),
             "powerlog_offset_s": round(pl.offset, 1), "powerlog_calibration": pl.how, "flagged": sorted(flagged),
             "builds": builds, "network_of_flagged": net, "before_after": compare, "onset": onset, "screen": screen, "missing_decodes": missing,
-            "verdict": code, "verdict_text": text, "supporting": support, "checks": {k: c[k] for k, _ in METHODS}}
+            "verdict": code, "verdict_text": text, "samples_since_boot": after, "supporting": support, "checks": {k: c[k] for k, _ in METHODS}}
 
 
 # ---------------------------------------------------------------- report

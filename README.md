@@ -8,7 +8,7 @@ evidence: **what the processor executed** and **what the device sent over the ne
 - **Traceable:** findings cite the source file and line or record
 - **Explicit about gaps:** checks that could not run are reported, never treated as passed
 
-> **Status: early release (0.1.0).** Developed from a single confirmed case. The false-positive rate has not been measured. Results require human review.
+> **Status: early release (0.1.1).** Developed from a single confirmed case. The false-positive rate has not been measured. Results require human review.
 
 ## Background
 
@@ -121,8 +121,8 @@ Open the repository in Claude Code or another agent and request the analysis of 
 | Result | Meaning |
 |---|---|
 | `ACTIVE` | Injected code at the time of capture or since the last restart |
-| `HISTORICAL` | Injected code before the last restart only |
-| `HISTORICAL?` | Injected code in the recorded history; timing relative to the last restart unresolved |
+| `HISTORICAL` | Injected code before the last restart, none in the samples taken since. The text gives the number of samples per process and names any process without samples |
+| `HISTORICAL?` | Injected code in the recorded history, but the time since the last restart is not covered or not resolved |
 | `REVIEW` | No injected code, but supporting signals require an explanation |
 | `INCOMPLETE` | Essential checks could not be performed |
 | `NONE FOUND` | No indicators within the period covered |
