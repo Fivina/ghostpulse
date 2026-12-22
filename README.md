@@ -13,9 +13,10 @@ evidence: **what the processor executed** and **what the device sent over the ne
 ## Background
 
 GhostPulse was developed during the investigation of a compromised iPhone on which established checks, including 6,548 published spyware domains, produced no
-match. CPU samples showed JavaScript executing in the home screen, media and keychain services: 0 of 418 samples before the compromise and 98 of 727 after.
+match. CPU and disk-write samples showed JavaScript executing in the home screen, media and keychain services: 0 of 418 samples before the compromise and
+169 of 727 after.
 Network records showed the home screen process contacting one server every 60 seconds, from the same thread that executed the JavaScript.
-See the [anonymised case study](https://github.com/Fivina/ghostpulse-skill/blob/main/skills/ghostpulse/references/case.md).
+See the [anonymised case study](docs/case-study.md) and the [validation](docs/validation.md).
 
 ## Capabilities
 
@@ -138,10 +139,62 @@ Only JavaScript execution inside a system process constitutes a finding. All oth
 | Structured parsing, e.g. [EU Sysdiagnose Analysis Framework](https://github.com/EC-DIGIT-CSIRC/sysdiagnose) | Parsed data and detection rules | Not from CPU samples, for which no parser exists |
 | **GhostPulse** | JavaScript execution in system processes | Yes, provided the code was running when iOS took a sample |
 
-Assessment date: 22 December 2026. GhostPulse does not check published indicators and should be used alongside MVT. A detailed comparison is available in the
-[skill repository](https://github.com/Fivina/ghostpulse-skill#comparison-with-existing-tools).
+Assessment date: 22 December 2026. GhostPulse does not check published indicators and should be used alongside MVT. A detailed comparison is part of the
+[case study](docs/case-study.md#8-comparison-with-existing-tools).
 
 ## Frequently asked questions
+
+**For iPhone owners**
+
+### How can I check whether my iPhone has been hacked?
+
+Create a sysdiagnose and analyse it with GhostPulse. For broader coverage, also run [MVT](https://github.com/mvt-project/mvt),
+which checks for published indicators.
+
+### My WhatsApp account sent messages I did not write. Is my iPhone infected?
+
+Not necessarily. Unknown linked devices, a shared verification code or a SIM swap are common causes. Check Settings > Linked Devices in WhatsApp first. An
+infected device becomes more plausible if iOS is outdated and no other cause is found. In this case the linked devices showed nothing unusual.
+
+### Can an iPhone be hacked by visiting a website?
+
+Yes, if it runs a vulnerable iOS version. In this case the entry point was a web page in Safari on an outdated iOS 18.4 beta. No app was installed.
+
+### Can iPhone spyware hide without leaving an app or file?
+
+Yes. DarkSword is reported to run inside genuine Apple processes without a traditional binary implant. This is why GhostPulse examines CPU samples.
+
+### What should I do first if I suspect an active infection?
+
+1. Enable airplane mode and disable Wi-Fi. Do not restart the device yet.
+2. Create a sysdiagnose and copy it to a computer.
+3. Restart the device and install the latest iOS version.
+4. From a separate, trusted device, change passwords **and end all active sessions**.
+
+### How is a sysdiagnose created?
+
+Briefly press both volume buttons and the side button together, then wait approximately ten minutes. The file appears under
+Settings > Privacy & Security > Analytics & Improvements > Analytics Data.
+
+### Does restarting an iPhone remove spyware?
+
+It removed the implant in this case, which existed only in memory. A restart does not recover stolen data or invalidate stolen sessions.
+
+### Which iOS versions does DarkSword affect?
+
+Google reports support for iOS 18.4 through 18.7 and states that all vulnerabilities were fixed by iOS 26.3
+([Google Threat Intelligence Group](https://cloud.google.com/blog/topics/threat-intelligence/darksword-ios-exploit-chain)).
+
+### Is any data transmitted?
+
+GhostPulse makes no network connections. Content read by an AI agent is, however, processed by the agent's provider, and a sysdiagnose contains extensive
+personal data. The tool can be run without an agent.
+
+### Where can people at risk obtain help?
+
+Contact the [Access Now Digital Security Helpline](https://www.accessnow.org/help/) or the national CERT.
+
+**Technical questions**
 
 ### How can DarkSword be detected on an iPhone?
 
@@ -175,7 +228,7 @@ This has not been tested. GhostPulse covers script-based implants only. Use [MVT
 
 ## Limitations
 
-- The false-positive rate has not been measured. Evaluation on uncompromised devices is outstanding.
+- The false-positive rate has not been measured. Evaluation on uncompromised devices is outstanding (see [validation](docs/validation.md)).
 - Validation is limited to one device, on iOS 18.4 beta and, after its update, iOS 27.3.
 - The primary rule covers script-based implants only, not native-code spyware.
 - Network evidence has gaps: packet analysis reads unencrypted DNS and TLS over TCP. It does not read encrypted DNS or QUIC, and TLS servers that hide
@@ -192,6 +245,7 @@ A result of `NONE FOUND` does not establish that a device is free of compromise.
 |---|---|
 | `src/ghostpulse/` | Library: `detector.py` (methods and verdict), `cli.py` (commands) |
 | `src/ghostpulse/playbook/` | `playbook.md` (procedure), `methods.md` (scope and weaknesses of each method) |
+| `docs/` | `case-study.md` (anonymised case), `validation.md` (tests and their limits) |
 | `check.py` | Entry point for use without installation |
 | `AGENTS.md`, `CLAUDE.md`, `skills/` | Agent instructions |
 | `tools/decode_mac.sh` | Optional unified log export (macOS) |
