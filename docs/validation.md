@@ -1,6 +1,6 @@
 # Validation
 
-This document describes how GhostPulse has been tested and what the results do and do not show. All tests on real evidence concern one device, described in the
+This document describes how Implantrace has been tested and what the results do and do not show. All tests on real evidence concern one device, described in the
 [case study](case-study.md). That evidence contains personal data and is not published.
 
 ## 1. Tests on real evidence
@@ -26,7 +26,7 @@ Run 1 missed the volume written by the keychain service, the second server addre
 
 ## 3. Synthetic tests
 
-`tests/test_implant_check.py` contains 36 tests on invented data. They cover each result, damaged and incomplete input, imitated process names, clock correction, archive handling, DNS and TLS parsing, and
+`tests/test_implantrace.py` contains 36 tests on invented data. They cover each result, damaged and incomplete input, imitated process names, clock correction, archive handling, DNS and TLS parsing, and
 the rule that evidence is never modified. Run them with `python3 -m unittest discover tests`.
 
 ## 4. Limits of this validation
@@ -37,9 +37,9 @@ the rule that evidence is never modified. Run them with `python3 -m unittest dis
 - **No control group.** No uncompromised device has been tested, so the false-positive rate is unknown.
 - **Not yet executed:** `tools/decode_mac.sh`, and the tool itself on macOS.
 
-## 5. Changes in version 0.1.1
+## 5. Changes
 
-Version 0.1.1 corrects four defects that were found with invented data:
+Version 0.2.0 renames the project to Implantrace and changes no function. Version 0.1.1 corrects four defects that were found with invented data:
 
 - With no samples since the last restart, the result still stated that no indicators had been seen since then. The period is now reported as not covered.
 - A program that imitated a permitted name, such as `maild`, was excused even outside the system folders. The same applied to browser names.

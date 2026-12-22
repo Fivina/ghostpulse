@@ -1,6 +1,6 @@
-# GhostPulse: DarkSword-type iPhone spyware detection from a sysdiagnose
+# Implantrace: DarkSword-type iPhone spyware detection from a sysdiagnose
 
-GhostPulse examines iPhone and iPad sysdiagnoses for script-based in-memory implants, such as DarkSword-type spyware. It combines two independent lines of
+Implantrace examines iPhone and iPad sysdiagnoses for script-based in-memory implants, such as DarkSword-type spyware. It combines two independent lines of
 evidence: **what the processor executed** and **what the device sent over the network**. Each finding in the report cites its source.
 
 - **Offline:** no network connections and no third-party packages
@@ -8,11 +8,11 @@ evidence: **what the processor executed** and **what the device sent over the ne
 - **Traceable:** findings cite the source file and line or record
 - **Explicit about gaps:** checks that could not run are reported, never treated as passed
 
-> **Status: early release (0.1.1).** Developed from a single confirmed case. The false-positive rate has not been measured. Results require human review.
+> **Status: early release (0.2.0).** Developed from a single confirmed case. The false-positive rate has not been measured. Results require human review.
 
 ## Background
 
-GhostPulse was developed during the investigation of a compromised iPhone on which established checks, including 6,548 published spyware domains, produced no
+Implantrace was developed during the investigation of a compromised iPhone on which established checks, including 6,548 published spyware domains, produced no
 match. CPU and disk-write samples showed JavaScript executing in the home screen, media and keychain services: 0 of 418 samples before the compromise and
 169 of 727 after.
 Network records showed the home screen process contacting one server every 60 seconds, from the same thread that executed the JavaScript.
@@ -61,7 +61,7 @@ Identifying it requires a packet capture taken while the implant is active.
 
 ### Out of scope
 
-GhostPulse does not remove spyware, monitor a device in real time, decrypt traffic, recover stolen data, attribute an attack or certify a device as clean.
+Implantrace does not remove spyware, monitor a device in real time, decrypt traffic, recover stolen data, attribute an attack or certify a device as clean.
 
 ## Components
 
@@ -71,15 +71,15 @@ GhostPulse does not remove spyware, monitor a device in real time, decrypt traff
 | Python library and command | Runs all methods and generates the report |
 | Agent instructions | Allow an AI agent to apply the playbook and the tool |
 
-A standalone agent skill is available at **[ghostpulse-skill](https://github.com/Fivina/ghostpulse-skill)**.
+A standalone agent skill is available at **[implantrace-skill](https://github.com/Fivina/implantrace-skill)**.
 
 ## Quick start
 
 Requires Python 3.12 or newer. No installation is necessary:
 
 ```
-git clone https://github.com/Fivina/ghostpulse
-cd ghostpulse
+git clone https://github.com/Fivina/implantrace
+cd implantrace
 python3 -I check.py check <sysdiagnose folder or .tar.gz> [more ...] --out <report folder>
 ```
 
@@ -103,7 +103,7 @@ Multiple sysdiagnoses are compared side by side. The CPU sample analysis does no
 After `pip install .`:
 
 ```python
-from ghostpulse import run, guide
+from implantrace import run, guide
 
 found = run(["sysdiagnose_..."], out="report")
 for s in found["snapshots"]:
@@ -137,9 +137,9 @@ Only JavaScript execution inside a system process constitutes a finding. All oth
 | Indicator matching, e.g. [MVT](https://github.com/mvt-project/mvt) | Known domains, process names and files | Only after relevant indicators are published |
 | Shutdown log analysis, e.g. [iShutdown](https://github.com/KasperskyLab/iShutdown) | Anomalous entries at restart | Not expected, because the process itself is genuine |
 | Structured parsing, e.g. [EU Sysdiagnose Analysis Framework](https://github.com/EC-DIGIT-CSIRC/sysdiagnose) | Parsed data and detection rules | Not from CPU samples, for which no parser exists |
-| **GhostPulse** | JavaScript execution in system processes | Yes, provided the code was running when iOS took a sample |
+| **Implantrace** | JavaScript execution in system processes | Yes, provided the code was running when iOS took a sample |
 
-Assessment date: 22 December 2026. GhostPulse does not check published indicators and should be used alongside MVT. A detailed comparison is part of the
+Assessment date: 22 December 2026. Implantrace does not check published indicators and should be used alongside MVT. A detailed comparison is part of the
 [case study](docs/case-study.md#8-comparison-with-existing-tools).
 
 ## Frequently asked questions
@@ -148,7 +148,7 @@ Assessment date: 22 December 2026. GhostPulse does not check published indicator
 
 ### How can I check whether my iPhone has been hacked?
 
-Create a sysdiagnose and analyse it with GhostPulse. For broader coverage, also run [MVT](https://github.com/mvt-project/mvt),
+Create a sysdiagnose and analyse it with Implantrace. For broader coverage, also run [MVT](https://github.com/mvt-project/mvt),
 which checks for published indicators.
 
 ### My WhatsApp account sent messages I did not write. Is my iPhone infected?
@@ -162,7 +162,7 @@ Yes, if it runs a vulnerable iOS version. In this case the entry point was a web
 
 ### Can iPhone spyware hide without leaving an app or file?
 
-Yes. DarkSword is reported to run inside genuine Apple processes without a traditional binary implant. This is why GhostPulse examines CPU samples.
+Yes. DarkSword is reported to run inside genuine Apple processes without a traditional binary implant. This is why Implantrace examines CPU samples.
 
 ### What should I do first if I suspect an active infection?
 
@@ -187,7 +187,7 @@ Google reports support for iOS 18.4 through 18.7 and states that all vulnerabili
 
 ### Is any data transmitted?
 
-GhostPulse makes no network connections. Content read by an AI agent is, however, processed by the agent's provider, and a sysdiagnose contains extensive
+Implantrace makes no network connections. Content read by an AI agent is, however, processed by the agent's provider, and a sysdiagnose contains extensive
 personal data. The tool can be run without an agent.
 
 ### Where can people at risk obtain help?
@@ -199,7 +199,7 @@ Contact the [Access Now Digital Security Helpline](https://www.accessnow.org/hel
 ### How can DarkSword be detected on an iPhone?
 
 DarkSword is reported to run as JavaScript inside existing Apple processes, without a traditional binary implant
-([iVerify](https://iverify.com/blog/darksword-ios-exploit-kit-explained)). GhostPulse therefore looks for JavaScript execution in system processes in the
+([iVerify](https://iverify.com/blog/darksword-ios-exploit-kit-explained)). Implantrace therefore looks for JavaScript execution in system processes in the
 CPU samples of a sysdiagnose. This identified the implant in the one case examined. Samples from other DarkSword infections have not been tested.
 
 ### Is JavaScriptCore in SpringBoard, securityd or mediaplaybackd normal?
@@ -210,21 +210,21 @@ Apple processes, such as `amsengagementd`, use JavaScript legitimately. A match 
 ### What are microstackshots, and how can they be decoded without a Mac?
 
 Microstackshots are call-stack samples that iOS records for power and performance diagnostics. They are stored in the `microstackshots` file of a sysdiagnose.
-Apple's `spindump` decodes them on macOS. GhostPulse reads them directly in Python on Windows, and is written to run on Linux and macOS as well. The record
-layout is documented in the [playbook](src/ghostpulse/playbook/playbook.md).
+Apple's `spindump` decodes them on macOS. Implantrace reads them directly in Python on Windows, and is written to run on Linux and macOS as well. The record
+layout is documented in the [playbook](src/implantrace/playbook/playbook.md).
 
 ### Does a mediaplaybackd or WebKit crash mean that an iPhone is infected?
 
-No. Such crashes also have ordinary causes. GhostPulse treats them as supporting evidence and never as a finding on their own.
+No. Such crashes also have ordinary causes. Implantrace treats them as supporting evidence and never as a finding on their own.
 
 ### Which server does a process contact, if iOS shows only `Hostname#`?
 
 iOS replaces server names in the unified log. A packet capture with process names, taken while the activity continues, can reveal the name through DNS or the
-TLS handshake. GhostPulse reads such captures with `--pcap`.
+TLS handshake. Implantrace reads such captures with `--pcap`.
 
 ### Can it detect Pegasus, Predator or Coruna?
 
-This has not been tested. GhostPulse covers script-based implants only. Use [MVT](https://github.com/mvt-project/mvt) for published Pegasus and Predator indicators.
+This has not been tested. Implantrace covers script-based implants only. Use [MVT](https://github.com/mvt-project/mvt) for published Pegasus and Predator indicators.
 
 ## Limitations
 
@@ -243,8 +243,8 @@ A result of `NONE FOUND` does not establish that a device is free of compromise.
 
 | Path | Content |
 |---|---|
-| `src/ghostpulse/` | Library: `detector.py` (methods and verdict), `cli.py` (commands) |
-| `src/ghostpulse/playbook/` | `playbook.md` (procedure), `methods.md` (scope and weaknesses of each method) |
+| `src/implantrace/` | Library: `detector.py` (methods and verdict), `cli.py` (commands) |
+| `src/implantrace/playbook/` | `playbook.md` (procedure), `methods.md` (scope and weaknesses of each method) |
 | `docs/` | `case-study.md` (anonymised case), `validation.md` (tests and their limits) |
 | `check.py` | Entry point for use without installation |
 | `AGENTS.md`, `CLAUDE.md`, `skills/` | Agent instructions |

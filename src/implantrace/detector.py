@@ -1,6 +1,6 @@
 """Run every sysdiagnose implant check side by side and write one report.
 
-usage: ghostpulse check SNAPSHOT [SNAPSHOT ...] --out DIR [--decoded DIR] [--pcap FILE ...]
+usage: implantrace check SNAPSHOT [SNAPSHOT ...] --out DIR [--decoded DIR] [--pcap FILE ...]
 
 SNAPSHOT   an unpacked sysdiagnose folder, or the .tar.gz (only needed files are unpacked into --out)
 --decoded  optional folder written by decode_mac.sh: <decoded>/<sysdiagnose folder name>/{nw_conn_starts,nw_failures,cpu_all,io_all}.txt
@@ -1140,7 +1140,7 @@ def run(snapshots, out, decoded=None, pcaps=()):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="ghostpulse check", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog="implantrace check", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("snapshots", nargs="+")
     ap.add_argument("--out", required=True)
     ap.add_argument("--decoded")

@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ghostpulse"
+name = "implantrace"
 description = "Finds in-memory implants in iPhone sysdiagnoses"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -20,17 +20,17 @@ dependencies = []
 dynamic = ["version"]
 
 [project.urls]
-Homepage = "https://github.com/Fivina/ghostpulse"
-"Agent skill" = "https://github.com/Fivina/ghostpulse-skill"
+Homepage = "https://github.com/Fivina/implantrace"
+"Agent skill" = "https://github.com/Fivina/implantrace-skill"
 
 [project.scripts]
-ghostpulse = "ghostpulse.cli:main"
+implantrace = "implantrace.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-ghostpulse = ["playbook/*.md"]
+implantrace = ["playbook/*.md"]
 
 [tool.setuptools.dynamic]
-version = { attr = "ghostpulse.__version__" }
+version = { attr = "implantrace.__version__" }

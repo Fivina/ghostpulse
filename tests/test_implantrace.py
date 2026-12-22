@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
-import ghostpulse  # noqa: E402
-from ghostpulse import detector as ic  # noqa: E402
+import implantrace  # noqa: E402
+from implantrace import detector as ic  # noqa: E402
 
 NAME = "sysdiagnose_2030.01.10_12-00-00+0100_iPhone-OS_iPhone_99A1"
 CAPTURE = dt.datetime(2030, 1, 10, 12, tzinfo=dt.timezone(dt.timedelta(hours=1)))
@@ -398,7 +398,7 @@ class Case(unittest.TestCase):
 
     # --- library and command
     def test_library_call_returns_what_it_writes(self):
-        found = ghostpulse.run(str(self.snap), self.root / "lib", decoded=self.root / "decoded")
+        found = implantrace.run(str(self.snap), self.root / "lib", decoded=self.root / "decoded")
         self.assertEqual(found["snapshots"][0]["verdict"], "NONE FOUND")
         written = json.loads((self.root / "lib" / "results.json").read_text(encoding="utf-8"))
         self.assertEqual(json.loads(json.dumps(found, default=str)), written)
@@ -410,7 +410,7 @@ class Case(unittest.TestCase):
         tgz = self.root / "mac.tar.gz"
         with tarfile.open(tgz, "w:gz") as t:
             t.add(self.snap, NAME)
-        ghostpulse.run(tgz, self.root / "mac")
+        implantrace.run(tgz, self.root / "mac")
         self.assertEqual([f.name for f in (self.root / "mac").rglob("*.ips")], ["x-2030-01-09-080000.ips"])
 
     def test_library_refuses_bad_input(self):
@@ -418,8 +418,8 @@ class Case(unittest.TestCase):
         (self.root / "bad.tar.gz").write_bytes(b"not an archive")
         for snaps, out in (([], "o"), ([self.root / "missing"], "o"), ([self.root / "empty"], "o"), ([self.root / "bad.tar.gz"], "o"),
                            ([self.snap], self.snap / "report")):
-            with self.subTest(snaps=snaps), self.assertRaises(ghostpulse.InputError):
-                ghostpulse.run(snaps, self.root / out)
+            with self.subTest(snaps=snaps), self.assertRaises(implantrace.InputError):
+                implantrace.run(snaps, self.root / out)
         self.assertFalse((self.snap / "report").exists())
 
     def test_command_from_another_folder(self):

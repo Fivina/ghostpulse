@@ -4,10 +4,10 @@ import sys
 from pathlib import Path
 
 if sys.version_info < (3, 12):
-    sys.exit("ghostpulse needs Python 3.12 or newer")
+    sys.exit("implantrace needs Python 3.12 or newer")
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from ghostpulse.cli import main  # noqa: E402
+from implantrace.cli import main  # noqa: E402
 
 sys.exit(main())

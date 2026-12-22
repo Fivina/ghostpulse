@@ -1,9 +1,9 @@
-"""ghostpulse check|playbook|methods"""
+"""implantrace check|playbook|methods"""
 import sys
 
 from . import __version__, detector, guide
 
-USAGE = """usage: ghostpulse <command>
+USAGE = """usage: implantrace <command>
 
   check SYSDIAGNOSE [...] --out DIR [--decoded DIR] [--pcap FILE ...]
              run every method, write report.md and results.json

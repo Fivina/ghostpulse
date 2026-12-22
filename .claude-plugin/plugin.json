@@ -1,5 +1,5 @@
 {
-  "name": "ghostpulse",
-  "version": "0.1.1",
+  "name": "implantrace",
+  "version": "0.2.0",
   "description": "Checks an iPhone sysdiagnose for in-memory implants with every method side by side, and writes a cited report."
 }

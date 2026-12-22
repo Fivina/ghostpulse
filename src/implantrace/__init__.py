@@ -1,6 +1,6 @@
 """Check an iPhone or iPad sysdiagnose for script-based in-memory implants.
 
-    from ghostpulse import run
+    from implantrace import run
     found = run(["sysdiagnose_..."], out="report")
     for s in found["snapshots"]:
         print(s["capture"], s["verdict"])
@@ -11,7 +11,7 @@ from importlib.resources import files
 
 from .detector import InputError, run
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 __all__ = ["InputError", "guide", "run"]
 
 

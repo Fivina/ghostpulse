@@ -28,7 +28,7 @@ Times are relative to T, the first sample containing injected code. Execution ma
 |---|---|---|
 | T | First JavaScript sample in `mediaplaybackd` (media service) | CPU samples |
 | T + approx. 3 s | Safari's graphics process crashes; the only such crash in three days | PowerLog |
-| T + approx. 15 s | Crash-report directory deleted and recreated | Backup index (outside the scope of GhostPulse) |
+| T + approx. 15 s | Crash-report directory deleted and recreated | Backup index (outside the scope of Implantrace) |
 | T + 27 s | First JavaScript sample in `SpringBoard` (home screen) | CPU samples |
 | T + 59 s | First JavaScript sample in `securityd` (keychain service), with writes through SQLite | CPU and disk-write samples |
 | Same period | `securityd` writes 24 MB, its highest volume in three days | PowerLog |

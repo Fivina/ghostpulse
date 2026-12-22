@@ -38,7 +38,7 @@ python3 -I check.py check <sysdiagnose> [more ...] --out <new report folder>
 Add `--decoded <decoded folder>` and `--pcap <file> [more ...]` if you have them. On Windows use `py -3 -I`. From Python:
 
 ```python
-from ghostpulse import run
+from implantrace import run
 found = run(["<sysdiagnose>"], out="<new report folder>", decoded=None, pcaps=[])
 ```
 

@@ -1,9 +1,9 @@
 ---
-name: ghostpulse
+name: implantrace
 description: Check an iPhone or iPad sysdiagnose for in-memory spyware or malware by running every forensic method side by side (live JavaScript threads, CPU and disk-write samples, PowerLog uploads, browser crashes, fixed-interval connections, shutdown history, crash reports, packet captures), then combine them with a bundled detector and write a cited report. Use this whenever someone asks whether an iPhone is hacked, infected or clean, mentions a sysdiagnose, microstackshots, PowerLog, DarkSword, Coruna or Pegasus-type spyware, wants to compare snapshots before and after a restart or iOS update, or wants an earlier iPhone finding re-checked, even if they never say "forensics".
 ---
 
-# GhostPulse: iOS implant check
+# Implantrace: iOS implant check
 
 The method lives in one place, the playbook in this repo. This skill only points to it.
 
