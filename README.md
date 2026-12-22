@@ -274,4 +274,4 @@ formats, but review every commit. See [CONTRIBUTING.md](CONTRIBUTING.md) for how
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE). This project is not affiliated with Apple or the organisations named above.
+Copyright 2026 Fivina. Licensed under the Apache License 2.0, see [LICENSE](LICENSE). This project is not affiliated with Apple or the organisations named above.
