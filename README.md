@@ -1,11 +1,29 @@
-# GhostPulse
+# GhostPulse: iPhone spyware detection from a sysdiagnose
 
-**Finds in-memory implants in iPhone sysdiagnoses.**
+**Finds in-memory implants in iPhone sysdiagnoses.** Malware can hide its files and delete its crash reports, but its code still has to run. iOS
+records what runs, and GhostPulse reads those records: no jailbreak, no app on the phone, no network, no packages.
 
-One repo holds the **playbook** (how to investigate), the **pipeline** (a Python
-library and command that runs every method and writes a cited report) and the **instructions for AI agents** to use both.
+It was built after a real DarkSword-type infection in which unknown apps, the shutdown log and 6,548 known spyware domains all came back with nothing.
+The CPU samples showed JavaScript running inside the iPhone's home screen and keychain service: 0 of 418 samples before the attack, 98 of 727 after.
+**[Read the anonymised story](https://github.com/Fivina/ghostpulse-skill#the-story-every-standard-check-found-nothing)**.
 
-**Idea:** malware can hide its files and delete its crash reports, but its code still has to run. iOS records what runs.
+> Early version, built from one infected iPhone. The false-alarm rate is unknown. "None found" never means "clean".
+
+One repo holds the **playbook** (how to investigate), the **pipeline** (a Python library and command that runs every method and writes a cited
+report) and the **instructions for AI agents** to use both. Want only the agent skill? See
+**[ghostpulse-skill](https://github.com/Fivina/ghostpulse-skill)**.
+
+## What makes it different
+
+| | Looks for | Finds an unknown script implant inside an Apple process? |
+|---|---|---|
+| Indicator lists, such as [MVT](https://github.com/mvt-project/mvt) | Known domains, process names, files | Only once its indicators are published |
+| Shutdown log, such as [iShutdown](https://github.com/KasperskyLab/iShutdown) | Suspicious programs at restart | Not when the program itself is genuine |
+| Parsers, such as the [EU framework](https://github.com/EC-DIGIT-CSIRC/sysdiagnose) | Structured data plus rules | No parser for the CPU samples (22 December 2026) |
+| **GhostPulse** | JavaScript running where it does not belong | Yes, if it ran while iOS was sampling |
+
+They complement each other. GhostPulse does not check indicator lists, so run MVT as well.
+[Why this method worked, and its blind spots](https://github.com/Fivina/ghostpulse-skill#why-this-method-worked).
 
 ## Use
 
@@ -59,6 +77,7 @@ Early version, built from one infected iPhone (iOS 18.4 beta) and the same phone
 - `tools/decode_mac.sh` is written from commands that worked by hand, but the script itself has not been run yet.
 - Some manual steps are not automated; `methods.md` lists them.
 - It finds script-based implants, not native-code ones.
+- The samples reach back only a few days, and code that ran briefly can fall between them.
 - "None found" is not proof of a clean phone.
 
 A sysdiagnose is full of personal data. `.gitignore` blocks the usual file types, but check before every commit.
