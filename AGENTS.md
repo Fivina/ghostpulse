@@ -17,6 +17,7 @@ Never:
 ## To change the code
 
 - `src/ghostpulse/detector.py`: all methods, `run()` and the verdict. `cli.py`: the commands.
-- `src/ghostpulse/playbook/`: the only copy of the method text. The skill in `skills/` points to it.
+- `src/ghostpulse/playbook/`: the original method text. The skill in `skills/` points to it. The separate `ghostpulse-skill` repo
+  holds identical copies in `skills/ghostpulse/references/`; update them after every change here.
 - Tests: `python3 -m unittest discover tests`. Test data is invented; never use real device data.
 - Do not extend `ALLOW_JS` without evidence from clean phones. Every entry is also a place an implant could hide.
