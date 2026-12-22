@@ -1,4 +1,4 @@
-# GhostPulse: iPhone spyware detection from a sysdiagnose
+# GhostPulse: DarkSword-type iPhone spyware detection from a sysdiagnose
 
 GhostPulse examines iPhone and iPad sysdiagnoses for script-based in-memory implants, such as DarkSword-type spyware. It combines two independent lines of
 evidence: **what the processor executed** and **what the device sent over the network**. Each finding in the report cites its source.
@@ -141,6 +141,38 @@ Only JavaScript execution inside a system process constitutes a finding. All oth
 Assessment date: 22 December 2026. GhostPulse does not check published indicators and should be used alongside MVT. A detailed comparison is available in the
 [skill repository](https://github.com/Fivina/ghostpulse-skill#comparison-with-existing-tools).
 
+## Frequently asked questions
+
+### How can DarkSword be detected on an iPhone?
+
+DarkSword is reported to run as JavaScript inside existing Apple processes, without a traditional binary implant
+([iVerify](https://iverify.com/blog/darksword-ios-exploit-kit-explained)). GhostPulse therefore looks for JavaScript execution in system processes in the
+CPU samples of a sysdiagnose. This identified the implant in the one case examined. Samples from other DarkSword infections have not been tested.
+
+### Is JavaScriptCore in SpringBoard, securityd or mediaplaybackd normal?
+
+In the device examined, none of these processes showed JavaScript in 418 samples before the compromise or after the restart that removed the implant. Other
+Apple processes, such as `amsengagementd`, use JavaScript legitimately. A match in another process or iOS version needs comparison with a known clean device.
+
+### What are microstackshots, and how can they be decoded without a Mac?
+
+Microstackshots are call-stack samples that iOS records for power and performance diagnostics. They are stored in the `microstackshots` file of a sysdiagnose.
+Apple's `spindump` decodes them on macOS. GhostPulse reads them directly in Python on Windows, and is written to run on Linux and macOS as well. The record
+layout is documented in the [playbook](src/ghostpulse/playbook/playbook.md).
+
+### Does a mediaplaybackd or WebKit crash mean that an iPhone is infected?
+
+No. Such crashes also have ordinary causes. GhostPulse treats them as supporting evidence and never as a finding on their own.
+
+### Which server does a process contact, if iOS shows only `Hostname#`?
+
+iOS replaces server names in the unified log. A packet capture with process names, taken while the activity continues, can reveal the name through DNS or the
+TLS handshake. GhostPulse reads such captures with `--pcap`.
+
+### Can it detect Pegasus, Predator or Coruna?
+
+This has not been tested. GhostPulse covers script-based implants only. Use [MVT](https://github.com/mvt-project/mvt) for published Pegasus and Predator indicators.
+
 ## Limitations
 
 - The false-positive rate has not been measured. Evaluation on uncompromised devices is outstanding.
@@ -166,6 +198,20 @@ A result of `NONE FOUND` does not establish that a device is free of compromise.
 | `tests/` | Unit tests on synthetic data; `validate_case.py` compares results with an external answer key |
 
 Run the tests with `python3 -m unittest discover tests`.
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| Sysdiagnose | Diagnostic archive that any iPhone or iPad user can create |
+| Microstackshots | Periodic call-stack samples of running processes, included in a sysdiagnose |
+| JavaScriptCore | Apple's JavaScript engine, used by Safari and WebKit |
+| SpringBoard | iOS process that provides the home screen |
+| `mediaplaybackd` | iOS media playback service, named in public DarkSword analyses |
+| `securityd` | iOS service that manages the keychain |
+| PowerLog | iOS database of battery, network and process activity |
+| In-memory or fileless implant | Malicious code that runs without a program file on disk |
+| Beaconing | Regular contact between malicious code and its server |
 
 ## Privacy and contributions
 

@@ -8,9 +8,20 @@ description = "Finds in-memory implants in iPhone sysdiagnoses"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 readme = "README.md"
+keywords = ["ios", "iphone", "spyware", "darksword", "sysdiagnose", "microstackshots", "forensics", "dfir", "malware-detection"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Information Technology",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
 requires-python = ">=3.12"
 dependencies = []
 dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://github.com/Fivina/ghostpulse"
+"Agent skill" = "https://github.com/Fivina/ghostpulse-skill"
 
 [project.scripts]
 ghostpulse = "ghostpulse.cli:main"
