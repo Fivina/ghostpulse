@@ -47,7 +47,3 @@ Version 0.2.0 renames the project to Implantrace and changes no function. Versio
 - Empty values in PowerLog stopped the program.
 
 The results for the case above did not change. The descriptions now state how many samples cover the time since the restart.
-
-## 6. Next step
-
-Evaluation on 5 to 10 uncompromised iPhones with different iOS versions, with the owners' consent. Results will be published here, including false positives.
