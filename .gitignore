@@ -1,0 +1,21 @@
+# Evidence and reports hold personal data and never belong in this repo
+sysdiagnose_*
+*.tar.gz
+*.PLSQL
+*.EPSQL
+*.BGSQL
+*.logarchive/
+*.ips
+*.pcap
+*.pcapng
+microstackshots
+decoded/
+report/
+results.json
+expected*.json
+__pycache__/
+answer_key*.json
+audit*.jsonl
+build/
+dist/
+*.egg-info/

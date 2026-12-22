@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ghostpulse"
+description = "Finds in-memory implants in iPhone sysdiagnoses"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+dynamic = ["version"]
+
+[project.scripts]
+ghostpulse = "ghostpulse.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ghostpulse = ["playbook/*.md"]
+
+[tool.setuptools.dynamic]
+version = { attr = "ghostpulse.__version__" }
